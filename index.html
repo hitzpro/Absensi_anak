@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"> <title>Aplikasi Absensi Siswa</title>
+        
+        <link rel="manifest" href="manifest.json">
+        
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <meta name="apple-mobile-web-app-title" content="Absensi">
+        <link rel="apple-touch-icon" href="icon-192.png">
+    
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+        <link rel="stylesheet" href="style.css">
+        <link rel="shortcut icon" href="icon-192.png" type="image/x-icon">
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    </head>
+<body class="bg-light">
+
+    <div class="mobile-container bg-white shadow-sm position-relative">
+        
+        <header class="p-3 border-bottom bg-primary text-white sticky-top">
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center">
+                    <button class="btn btn-sm btn-outline-light me-2 border-0" data-bs-toggle="modal" data-bs-target="#studentModal">
+                        <i class="bi bi-gear-fill"></i>
+                    </button>
+                    <h5 class="m-0 fw-bold">Absensi</h5>
+                </div>
+                
+                <input type="date" id="date-picker" class="form-control form-control-sm w-auto fw-bold" 
+                       style="background-color: rgba(255,255,255,0.2); color: white; border: none;">
+            </div>
+        </header>
+
+        <main class="content-area p-3 mb-5">
+            
+            <section id="view-absensi" class="active-view">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Mata Pelajaran</label>
+                    <select id="mapel-select" class="form-select">
+                        <option value="Tajwid">Tajwid</option>
+                        <option value="Fiqih">Fiqih</option>
+                        <option value="Tauhid">Tauhid</option>
+                        <option value="Al-Qur'an">Al-Qur'an</option>
+                    </select>
+                </div>
+
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body p-0">
+                        <table class="table table-striped m-0 align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Nama Siswa</th>
+                                    <th class="text-end" style="width: 120px;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="attendance-list">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="d-grid gap-2 mb-5">
+                    <button id="btn-save" class="btn btn-primary btn-lg" onclick="saveAttendance()">
+                        <i class="bi bi-save me-2"></i>Simpan Data
+                    </button>
+                    <div id="locked-message" class="alert alert-warning text-center d-none">
+                        <i class="bi bi-lock-fill"></i> Absensi hari ini sudah disimpan.
+                    </div>
+                </div>
+            </section>
+
+            <section id="view-edit" class="d-none">
+                <h6 class="fw-bold mb-3 border-bottom pb-2">Riwayat Absensi</h6>
+                
+                <div class="card bg-light border-0 p-2 mb-3">
+                    <div class="row g-2">
+                        <div class="col-7">
+                            <input type="month" id="history-filter-month" class="form-control form-control-sm" onchange="loadEditList()">
+                        </div>
+                        <div class="col-5">
+                            <button class="btn btn-sm btn-outline-secondary w-100" onclick="resetHistoryFilter()">
+                                <i class="bi bi-arrow-clockwise"></i> Reset
+                            </button>
+                        </div>
+                        <div class="col-12">
+                            <input type="text" id="history-search" class="form-control form-control-sm" 
+                                   placeholder="Cari tanggal (misal: 12)..." onkeyup="loadEditList()">
+                        </div>
+                    </div>
+                </div>
+            
+                <div id="history-list" class="list-group list-group-flush mb-3">
+                    </div>
+                
+                <nav aria-label="Page navigation" id="pagination-container" class="d-none">
+                    <ul class="pagination justify-content-center">
+                        <li class="page-item"><button class="page-button btn btn-outline-secondary btn-sm me-2" onclick="changePage(-1)">Prev</button></li>
+                        <li class="page-item"><span id="page-indicator" class="px-2 py-1">1</span></li>
+                        <li class="page-item"><button class="page-button btn btn-outline-secondary btn-sm ms-2" onclick="changePage(1)">Next</button></li>
+                    </ul>
+                </nav>
+            </section>
+
+            <section id="view-rangkuman" class="d-none">
+                <h6 class="fw-bold mb-3 border-bottom pb-2">Rekapitulasi Kehadiran</h6>
+            
+                <div class="alert alert-info py-2 px-3 mb-3" role="alert" style="font-size: 0.8rem;">
+                    <i class="bi bi-info-circle-fill me-2"></i>
+                    <strong>Info Penyimpanan:</strong> Agar performa aplikasi tetap ringan, disarankan mendownload PDF per bulan lalu menghapus data lama (opsional).
+                </div>
+            
+                <div class="row g-2 mb-3 align-items-center">
+                    <div class="col-8">
+                        <select id="filter-month" class="form-select form-select-sm" onchange="loadSummary()">
+                            <option value="all">Semua Bulan</option>
+                        </select>
+                    </div>
+                    <div class="col-4">
+                        <button class="btn btn-sm btn-danger w-100" onclick="confirmDownloadPDF()">
+                            <i class="bi bi-file-earmark-pdf"></i> PDF
+                        </button>
+                    </div>
+                </div>
+            
+                <div id="summary-table-container">
+                    <h6 id="summary-title-print" class="text-center mb-2 d-none">Laporan Absensi</h6>
+                    <table class="table table-bordered table-sm text-center" style="font-size: 0.9rem;">
+                        <thead class="table-dark">
+                            <tr>
+                                <th class="text-start">Nama</th>
+                                <th class="bg-success text-white">H</th>
+                                <th class="bg-warning text-dark">I</th>
+                                <th class="bg-danger text-white">A</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summary-list"></tbody>
+                    </table>
+                    <small class="text-muted fst-italic">* H: Hadir, I: Izin, A: Alpha</small>
+                </div>
+            </section>
+
+        </main>
+
+        <nav class="bottom-nav bg-white border-top d-flex justify-content-around py-2 position-absolute w-100" style="bottom: 0;">
+            <button class="nav-btn active" onclick="switchTab('absensi')">
+                <i class="bi bi-clipboard-check"></i>
+                <span>Absen</span>
+            </button>
+            <button class="nav-btn" onclick="switchTab('edit')">
+                <i class="bi bi-pencil-square"></i>
+                <span>Edit</span>
+            </button>
+            <button class="nav-btn" onclick="switchTab('rangkuman')">
+                <i class="bi bi-bar-chart-fill"></i>
+                <span>Rekap</span>
+            </button>
+        </nav>
+
+        <div class="toast-container position-fixed top-50 start-50 translate-middle p-3">
+            <div id="liveToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="toast-header bg-success text-white">
+                    <strong class="me-auto">Sukses</strong>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast"></button>
+                </div>
+                <div class="toast-body bg-white">
+                    Data berhasil disimpan!
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="modal fade" id="studentModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Kelola Status Siswa</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="input-group mb-3">
+                        <input type="text" id="new-student-name" class="form-control" placeholder="Nama siswa baru..." autocomplete="off">
+                        <button class="btn btn-success" type="button" onclick="addStudent()">
+                            <i class="bi bi-plus-lg"></i> Tambah
+                        </button>
+                    </div>
+                
+                    <h6 class="border-bottom pb-2 mb-2">Daftar Siswa</h6>
+                    
+                    <div id="student-settings-list" class="list-group list-group-flush" style="max-height: 300px; overflow-y: auto;">
+                        </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary w-100" data-bs-dismiss="modal">Selesai</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm"> <div class="modal-content">
+                <div class="modal-body text-center p-4">
+                    <i class="bi bi-exclamation-circle text-danger display-4 mb-3"></i>
+                    <h5 class="mb-2">Hapus Siswa?</h5>
+                    <p class="text-muted small mb-4">
+                        Menghapus siswa <strong id="del-name-display" class="text-dark"></strong> akan menghilangkannya dari daftar absen baru.
+                    </p>
+                    <div class="d-flex justify-content-center gap-2">
+                        <button type="button" class="btn btn-light flex-fill" data-bs-dismiss="modal">Batal</button>
+                        <button type="button" class="btn btn-danger flex-fill" onclick="executeDelete()">Hapus</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="downloadConfirmModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title fs-6">Download & Reset Data</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">Anda akan mengunduh laporan bulan: <br><strong id="download-month-name" class="fs-5"></strong></p>
+                
+                <div class="p-3 bg-light border rounded">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="check-delete-data">
+                        <label class="form-check-label text-danger fw-bold small" for="check-delete-data">
+                            Hapus data bulan ini dari aplikasi setelah download?
+                        </label>
+                    </div>
+                    <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">
+                        *Data yang dihapus tidak dapat dikembalikan. Pastikan file PDF berhasil tersimpan.
+                    </small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Batal</button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="executeDownloadProcess()">
+                    <i class="bi bi-download me-1"></i> Download
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="script.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('Service Worker registered!', reg))
+                    .catch(err => console.log('Service Worker registration failed:', err));
+            });
+        }
+    </script>
+</body>
+</html>
