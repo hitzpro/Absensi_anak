@@ -1,6 +1,7 @@
 // --- KONFIGURASI DATA ---
 const STORAGE_KEY = 'absensi_app_data_v1';
 const STUDENTS_KEY = 'absensi_students_config';
+const INFAQ_STATE_KEY = 'absensi_infaq_global_state';
 
 // Data Default (Hanya dipakai saat pertama kali dijalankan)
 const DEFAULT_STUDENTS = [
@@ -10,14 +11,16 @@ const DEFAULT_STUDENTS = [
 
 // --- STATE MANAGEMENT ---
 let currentData = {};
+let currentInfaq = {};
 let isEditMode = false;
 let studentList = []; // Akan diisi dari LocalStorage
+let globalInfaqState = {};
 
 // --- INIT ---
 document.addEventListener('DOMContentLoaded', () => {
     initStudents();     // Load/Init Data Siswa
     initDatePicker();   // Setup Date Picker
-    
+    initInfaqState();
     // Load data hari ini
     const today = new Date().toISOString().split('T')[0];
     loadDataByDate(today);
@@ -26,6 +29,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const modal = document.getElementById('studentModal');
     modal.addEventListener('show.bs.modal', renderStudentSettings);
 });
+
+// FUNGSI BARU: Load Status Kaleng Global
+function initInfaqState() {
+    const stored = localStorage.getItem(INFAQ_STATE_KEY);
+    if (stored) {
+        globalInfaqState = JSON.parse(stored);
+    } else {
+        globalInfaqState = {};
+    }
+}
 
 // 1. MANAJEMEN SISWA (BARU)
 function initStudents() {
@@ -166,62 +179,71 @@ function loadDataByDate(dateString) {
     const btnSave = document.getElementById('btn-save');
     const tbody = document.getElementById('attendance-list');
     
-    // Reset UI
     tbody.innerHTML = '';
     unlockForm();
     document.getElementById('locked-message').classList.add('d-none');
-
-    // TENTUKAN SISWA MANA YANG DITAMPILKAN
-    // Jika Edit Mode: Tampilkan siswa yang ada di record + siswa aktif saat ini
-    // Jika Input Baru: Hanya tampilkan siswa yang ACTIVE
     
-    let studentsToShow = [];
+    currentData = {};
 
     if (record) {
-        // --- MODE EDIT ---
+        // MODE EDIT
         isEditMode = true;
         btnSave.innerHTML = '<i class="bi bi-pencil-square me-2"></i>Update Data';
         document.getElementById('mapel-select').value = record.mapel;
         currentData = record.attendance;
-
-        // Gabungkan semua siswa (Aktif maupun Tidak, asalkan ada di record)
-        studentList.forEach((s, index) => {
-            // Tampilkan jika: Dia Aktif ATAU Dia ada di data record lama
-            if (s.active || currentData.hasOwnProperty(s.name)) {
-                // Ambil status lama, jika tidak ada (siswa baru) set 0
-                const status = currentData[s.name] !== undefined ? currentData[s.name] : 0;
-                renderRow(tbody, s.name, index, status);
-                // Update currentData untuk memori
-                currentData[s.name] = status; 
-            }
-        });
-
     } else {
-        // --- MODE INPUT BARU ---
+        // MODE BARU
         isEditMode = false;
         btnSave.innerHTML = '<i class="bi bi-save me-2"></i>Simpan Data';
         document.getElementById('mapel-select').value = "Tajwid";
         currentData = {};
-
-        // Hanya render siswa yang ACTIVE
-        studentList.forEach((s, index) => {
-            if (s.active) {
-                renderRow(tbody, s.name, index, 0); // Default 0
-                currentData[s.name] = 0;
-            }
-        });
     }
+
+    // RENDER LOOP
+    studentList.forEach((s, index) => {
+        // Logika tampilkan siswa (sama seperti sebelumnya)
+        if (s.active || currentData.hasOwnProperty(s.name)) {
+            const status = currentData[s.name] !== undefined ? currentData[s.name] : 0;
+            currentData[s.name] = status;
+
+            // AMBIL DATA INFAQ DARI STATE GLOBAL (Bukan dari history harian)
+            // Format data: { "NamaAnak": "2024-01-14" } -> Tanggal ambil
+            const takenDate = globalInfaqState[s.name] || null;
+
+            renderRow(tbody, s.name, index, status, takenDate); 
+        }
+    });
 }
 
-// Helper Render Baris Tabel
-function renderRow(container, name, originalIndex, status) {
-    // Tentukan warna tombol berdasarkan status awal
-    // Agar tidak perlu DOM manipulation setelah render
+// Update Render Row untuk menampilkan Tanggal Ambil
+function renderRow(container, name, originalIndex, status, takenDate) {
+    // Jika ada takenDate, berarti tombol aktif
+    const isActive = takenDate !== null;
+    const infaqClass = isActive ? 'active' : '';
     
+    // Format tanggal ambil biar cantik (Misal: "12 Jan")
+    let dateDisplay = '';
+    if (isActive) {
+        const d = new Date(takenDate);
+        dateDisplay = `<small class="infaq-date-info fw-bold"><i class="bi bi-clock-history me-1"></i>${d.getDate()}/${d.getMonth()+1}</small>`;
+    }
+
     const row = `
         <tr>
-            <td>${name}</td>
-            <td class="text-end">
+            <td class="student-name-col">
+                ${name}
+                ${dateDisplay} </td>
+            
+            <td class="text-center align-middle">
+                <button type="button" 
+                        id="btn-infaq-${name}"
+                        class="btn btn-sm btn-infaq rounded-circle ${infaqClass}" 
+                        onclick="handleInfaqClick('${name}')">
+                    <i class="bi bi-box2-heart-fill"></i>
+                </button>
+            </td>
+
+            <td class="text-end align-middle">
                 <button type="button" 
                         class="btn btn-sm status-btn state-${status}" 
                         onclick="toggleStatus('${name}', this)">
@@ -231,6 +253,102 @@ function renderRow(container, name, originalIndex, status) {
     `;
     container.innerHTML += row;
 }
+
+// Tambahkan fungsi ini di script.js (bisa di bawah toggleStatus)
+function toggleInfaq(name) {
+    // Kunci jika form disabled
+    if (document.getElementById('mapel-select').disabled && !isEditMode) return;
+
+    // Toggle True/False
+    currentInfaq[name] = !currentInfaq[name];
+
+    // Update Visual Tombol
+    const btn = document.getElementById(`btn-infaq-${name}`);
+    if (currentInfaq[name]) {
+        btn.classList.add('active');
+    } else {
+        btn.classList.remove('active');
+    }
+}
+
+// Ganti fungsi toggleInfaq yang lama dengan ini
+function handleInfaqClick(name) {
+    // 1. Cek apakah dia sedang bawa kaleng?
+    const isHolding = globalInfaqState[name] !== undefined && globalInfaqState[name] !== null;
+
+    if (isHolding) {
+        // KASUS A: SUDAH BAWA -> MAU BALIKKIN
+        // Munculkan Modal Konfirmasi
+        pendingReturnName = name;
+        document.getElementById('return-name-display').innerText = name;
+        const modal = new bootstrap.Modal(document.getElementById('returnInfaqModal'));
+        modal.show();
+
+    } else {
+        // KASUS B: BELUM BAWA -> MAU AMBIL
+        // Langsung aktifkan (Toggle ON)
+        const todayStr = document.getElementById('date-picker').value; // Pakai tanggal yg dipilih
+        
+        globalInfaqState[name] = todayStr; // Simpan tanggal ambil
+        localStorage.setItem(INFAQ_STATE_KEY, JSON.stringify(globalInfaqState));
+        
+        // Refresh baris ini saja biar UI berubah (atau reload semua)
+        loadDataByDate(document.getElementById('date-picker').value);
+    }
+}
+
+// Fungsi Eksekusi Pengembalian (Dipanggil tombol "Ya" di Modal)
+function executeReturnInfaq() {
+    if (!pendingReturnName) return;
+
+    const name = pendingReturnName;
+    const returnDate = document.getElementById('date-picker').value;
+
+    // 1. Hapus dari State Global (Toggle OFF)
+    delete globalInfaqState[name];
+    localStorage.setItem(INFAQ_STATE_KEY, JSON.stringify(globalInfaqState));
+
+    // 2. (Opsional) Catat di History hari ini bahwa dia mengembalikan
+    // Kita bisa menyimpannya secara "hidden" di object history agar tercatat
+    saveReturnHistory(name, returnDate);
+
+    // 3. Tutup Modal & Refresh UI
+    const modalEl = document.getElementById('returnInfaqModal');
+    const modal = bootstrap.Modal.getInstance(modalEl);
+    modal.hide();
+
+    loadDataByDate(returnDate);
+    pendingReturnName = "";
+}
+
+// Helper untuk mencatat pengembalian di history (agar terekam abadi)
+function saveReturnHistory(name, dateString) {
+    let history = getHistory();
+    let index = history.findIndex(item => item.date === dateString);
+    
+    // Kita buat struktur baru di history: "returns"
+    if (index === -1) {
+        // Jika hari ini belum ada data absen, buat baru
+        const newData = {
+            date: dateString,
+            mapel: document.getElementById('mapel-select').value,
+            attendance: {}, 
+            returns: [name], // <--- Array nama yg balikkin hari ini
+            timestamp: new Date().getTime()
+        };
+        history.push(newData);
+    } else {
+        // Jika sudah ada, update
+        if (!history[index].returns) history[index].returns = [];
+        // Cek duplikat biar gak double
+        if (!history[index].returns.includes(name)) {
+            history[index].returns.push(name);
+        }
+    }
+    
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+}
+
 
 // 3. LOGIKA BUTTON 3-STATE
 function toggleStatus(name, btnElement) {
@@ -255,13 +373,11 @@ function saveAttendance() {
     let history = getHistory();
     const existingIndex = history.findIndex(item => item.date === selectedDate);
 
-    // Bersihkan currentData (Hapus siswa yang tidak di-render/tidak aktif agar database bersih)
-    // Sebenarnya menyimpan yang non-aktif pun tidak masalah untuk history
-    
     const newData = {
         date: selectedDate,
         mapel: mapel,
         attendance: { ...currentData },
+        infaq: { ...currentInfaq }, // <--- SIMPAN DATA INFAQ DISINI
         timestamp: new Date().getTime()
     };
 
@@ -288,6 +404,8 @@ function lockForm() {
     document.getElementById('btn-save').disabled = true;
     document.getElementById('locked-message').classList.remove('d-none');
     document.querySelectorAll('.status-btn').forEach(b => b.disabled = true);
+    // Kunci tombol infaq juga
+    document.querySelectorAll('.btn-infaq').forEach(b => b.disabled = true);
 }
 
 function unlockForm() {
@@ -295,6 +413,8 @@ function unlockForm() {
     document.getElementById('btn-save').disabled = false;
     document.getElementById('locked-message').classList.add('d-none');
     document.querySelectorAll('.status-btn').forEach(b => b.disabled = false);
+    // Buka kunci tombol infaq
+    document.querySelectorAll('.btn-infaq').forEach(b => b.disabled = false);
 }
 
 function showToast() {

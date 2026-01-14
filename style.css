@@ -87,3 +87,27 @@ body {
     color: #000;
 }
 .status-btn.state-2::after { content: "Izin"; }
+
+/* Style untuk Tombol Infaq */
+.btn-infaq {
+    border: 1px solid #dee2e6;
+    color: #dee2e6;
+    transition: all 0.3s;
+}
+.btn-infaq.active {
+    background-color: #ffc107; /* Kuning Emas */
+    border-color: #ffc107;
+    color: #000;
+    box-shadow: 0 0 5px rgba(255, 193, 7, 0.5);
+}
+
+/* Update agar kolom nama bisa menampung teks tanggal kecil */
+.student-name-col {
+    line-height: 1.2;
+}
+.infaq-date-info {
+    font-size: 0.7rem;
+    color: #d63384; /* Warna pink/merah biar kelihatan */
+    display: block;
+    margin-top: 2px;
+}
